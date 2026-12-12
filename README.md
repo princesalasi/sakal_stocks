@@ -2,7 +2,7 @@
 
 Stock tracker for Sakal Snacks plantain chips (ripe and unripe), counted in boxes.
 
-- Each person logs in with their own PIN.
+- Each person logs in by typing their name and their own PIN (the app never shows a list of names).
 - Production, take-outs and stock counts update the stock for everyone.
 - Every entry is permanent. Mistakes are fixed with **Undo**, which adds a correction entry; the original stays visible.
 - History (with filters and CSV download), Trends, and an Activity log (people added, PINs changed, lockouts, settings).

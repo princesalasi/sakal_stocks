@@ -148,7 +148,7 @@ end $$;
 -- Functions the website calls
 -- =====================================================================
 
--- Names for the login screen
+-- Names for the login screen (no longer callable from the website: login is by typed name)
 create or replace function public.list_users() returns json
 language sql stable security definer set search_path = sakal, public as $$
   select coalesce(json_agg(json_build_object('id', id, 'name', name) order by name), '[]'::json)
@@ -175,6 +175,36 @@ begin
     end if;
     update sakal.users set failed = failed + 1 where id = u.id;
     return json_build_object('ok', false, 'error', 'Wrong PIN (' || (4 - u.failed) || case when u.failed = 3 then ' try' else ' tries' end || ' left)');
+  end if;
+  update sakal.users set failed = 0, locked_until = null where id = u.id;
+  delete from sakal.sessions where expires_at < now();
+  insert into sakal.sessions(user_id) values (u.id) returning token into t;
+  return json_build_object('ok', true, 'token', t, 'user', json_build_object('id', u.id, 'name', u.name, 'is_admin', u.is_admin));
+end $$;
+
+-- Log in with name + PIN. Same 5-tries / 15-minute lock as before.
+-- A wrong name and a wrong PIN give the same answer, so names can't be guessed one by one.
+create or replace function public.login_by_name(p_name text, p_pin text) returns json
+language plpgsql security definer set search_path = sakal, public as $$
+declare u sakal.users; t uuid;
+begin
+  select * into u from sakal.users where lower(btrim(name)) = lower(btrim(coalesce(p_name, ''))) and active;
+  if not found then
+    perform extensions.crypt(coalesce(p_pin, ''), extensions.gen_salt('bf')); -- same wait as a real check
+    return json_build_object('ok', false, 'error', 'Wrong name or PIN');
+  end if;
+  if u.locked_until is not null and u.locked_until > now() then
+    return json_build_object('ok', false, 'error', 'Too many wrong tries. Locked for ' ||
+      greatest(1, ceil(extract(epoch from (u.locked_until - now())) / 60))::int || ' more minute(s).');
+  end if;
+  if p_pin is null or u.pin_hash <> extensions.crypt(p_pin, u.pin_hash) then
+    if u.failed + 1 >= 5 then
+      update sakal.users set failed = 0, locked_until = now() + interval '15 minutes' where id = u.id;
+      insert into sakal.events(user_id, action, details) values (u.id, 'locked', '5 wrong PINs – locked for 15 minutes');
+      return json_build_object('ok', false, 'error', 'Wrong name or PIN. Too many tries – locked for 15 minutes.');
+    end if;
+    update sakal.users set failed = failed + 1 where id = u.id;
+    return json_build_object('ok', false, 'error', 'Wrong name or PIN');
   end if;
   update sakal.users set failed = 0, locked_until = null where id = u.id;
   delete from sakal.sessions where expires_at < now();
@@ -392,12 +422,15 @@ declare f record;
 begin
   for f in
     select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname in ('list_users','login','logout','get_state','add_production','take_out',
+     where n.nspname = 'public' and p.proname in ('login_by_name','logout','get_state','add_production','take_out',
        'stock_count','reverse_entry','change_pin','add_user','reset_pin','set_user_active','set_admin','set_low_stock')
   loop
     execute format('grant execute on function %s to anon, authenticated', f.sig);
   end loop;
 end $$;
+-- Supabase grants new public functions to anon by default: take these two back (login is by typed name).
+revoke execute on function public.list_users() from public, anon, authenticated;
+revoke execute on function public.login(int, text) from public, anon, authenticated;
 revoke all on all tables in schema sakal from public;
 revoke all on all functions in schema sakal from public;
 

@@ -195,6 +195,8 @@ table.t .n { text-align: right; }
 .login-sub { text-align: center; color: var(--text2); margin: 4px 0 26px; font-size: 15px; letter-spacing: 0; }
 .userlist .choice { display: flex; justify-content: space-between; align-items: center; font-weight: 500; }
 .userlist .choice::after { content: "›"; color: var(--text3); font-size: 24px; line-height: 1; }
+.namebox { width: 100%; border: 0; background: var(--card); color: var(--text); padding: 15px 16px; font-size: 17px; font-family: inherit; outline: none; }
+@media (prefers-color-scheme: dark) { .namebox { background: var(--card2); } }
 .pindots { display: flex; justify-content: center; gap: 16px; margin: 22px 0 8px; }
 .pindots i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--text2); transition: background 120ms, transform 120ms; }
 .pindots i.on { background: var(--text); border-color: var(--text); transform: scale(1.05); }
@@ -254,10 +256,11 @@ details.f[open] > summary { margin-bottom: 12px; }
 <div id="login" hidden><main>
   <img class="logo" src="icon-192.png" alt="">
   <h1 class="login-title">Sakal Stock</h1>
-  <p class="login-sub" id="loginSub">Who's entering?</p>
+  <p class="login-sub" id="loginSub">Type your name</p>
   <div id="loginUsers">
-    <div class="choices userlist" id="userBtns"></div>
+    <div class="choices"><input class="namebox" id="loginName" type="text" placeholder="Name" aria-label="Your name" autocomplete="username" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="next"></div>
     <p class="err" id="usersErr" hidden></p>
+    <button class="btn" id="nameNext" type="button" style="max-width:300px;margin:0 auto;display:block;width:100%">Next</button>
   </div>
   <div id="loginPin" hidden>
     <div class="pindots" id="pinDots" aria-hidden="true"></div>
@@ -1276,22 +1279,23 @@ async function downloadTrendsPdf() {
 
 /* ================= login ================= */
 let loginUser = null, pinVal = "";
-async function showLogin(msg) {
+// The name is typed, never listed, so nobody can see who has an account.
+function showLogin(msg) {
   $("app").hidden = true; $("login").hidden = false; $("loginPin").hidden = true; $("loginUsers").hidden = false;
-  $("loginSub").textContent = "Who's entering?";
-  const box = $("userBtns"); box.innerHTML = "";
+  $("loginSub").textContent = "Type your name";
   $("usersErr").hidden = !msg; $("usersErr").textContent = msg || "";
-  try {
-    const users = await rpc("list_users", {});
-    if (!users.length) { $("usersErr").textContent = "No people set up yet – run setup.sql in Supabase first."; $("usersErr").hidden = false; }
-    users.forEach(u => box.append(h("button", { class: "choice", type: "button", onclick: () => pickUser(u) }, u.name)));
-  } catch (e) { $("usersErr").textContent = e.message; $("usersErr").hidden = false; box.append(h("button", { class: "choice", type: "button", onclick: () => showLogin() }, "Try again")); }
+  setTimeout(() => $("loginName").focus(), 50);
 }
-function pickUser(u) {
-  loginUser = u; pinVal = ""; drawPin(); $("pinErr").hidden = true;
-  $("loginSub").textContent = "Enter PIN for " + u.name;
+function nameNext() {
+  const name = $("loginName").value.trim();
+  if (!name) { $("usersErr").textContent = "Type your name."; $("usersErr").hidden = false; return; }
+  loginUser = { name }; pinVal = ""; drawPin(); $("pinErr").hidden = true; $("usersErr").hidden = true;
+  $("loginSub").textContent = "Enter your PIN";
   $("loginUsers").hidden = true; $("loginPin").hidden = false;
+  $("loginName").blur();
 }
+$("nameNext").onclick = nameNext;
+$("loginName").addEventListener("keydown", e => { if (e.key === "Enter") nameNext(); });
 function drawPin() {
   const d = $("pinDots"); d.innerHTML = "";
   for (let i = 0; i < 6; i++) d.append(h("i", { class: i < pinVal.length ? "on" : "" }));
@@ -1323,10 +1327,10 @@ $("pin").addEventListener("input", () => { pinVal = $("pin").value.replace(/\D/g
 async function doLogin() {
   const btn = $("pinGo"); btn.disabled = true; $("pinErr").hidden = true;
   try {
-    const r = await rpc("login", { p_user_id: loginUser.id, p_pin: pinVal });
+    const r = await rpc("login_by_name", { p_name: loginUser.name, p_pin: pinVal });
     if (!r.ok) throw new Error(r.error);
     session = { token: r.token, user: r.user, loginAt: Date.now(), pinLen: pinVal.length }; save(LS_SESSION, session);
-    haptic(); startApp();
+    $("loginName").value = ""; haptic(); startApp();
   } catch (e) {
     $("pinErr").textContent = e.message; $("pinErr").hidden = false;
     const d = $("pinDots"); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");

@@ -34,7 +34,7 @@ Database: Supabase project `lvxvdeharxsvcloexcty` (free plan, region eu-north-1)
 
 ## Testing locally (no access to the real Supabase from a sandbox)
 1. Start a Postgres 14+ (e.g. `initdb -D /tmp/pg/data -U postgres -A trust && pg_ctl -D /tmp/pg/data -o "-k /tmp/pg -p 5433" start`).
-2. `dev/reset_db.sh` – fresh test DB from `setup.sql` (admin **Prince / 1234**).
+2. `dev/reset_db.sh` – fresh test DB from `setup.sql` (admin **Prince**, random test PIN printed by the script).
 3. `python3 dev/server.py 8780` – serves the app and imitates Supabase's RPC endpoint.
 4. Drive it with Playwright (Chromium) at a phone viewport (390×844), light and dark. Check for page errors.
 

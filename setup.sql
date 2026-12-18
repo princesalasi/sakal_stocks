@@ -435,6 +435,8 @@ revoke all on all tables in schema sakal from public;
 revoke all on all functions in schema sakal from public;
 
 -- =====================================================================
--- FIRST ADMIN – change the name and PIN (4–6 digits) before running:
-select sakal.create_first_admin('Prince', '1234');
+-- FIRST ADMIN – only for a brand-new, empty database.
+-- Remove the two dashes at the start of the next line and put in your own name and PIN.
+-- Never save a real PIN in this file. (On a database that already has people, the line does nothing.)
+-- select sakal.create_first_admin('YOUR NAME', 'YOUR PIN');
 -- =====================================================================

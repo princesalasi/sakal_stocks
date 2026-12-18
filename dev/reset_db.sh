@@ -10,4 +10,7 @@ $PSQL -c "do \$\$ begin create role anon nologin; exception when duplicate_objec
       -c "do \$\$ begin create role authenticated nologin; exception when duplicate_object then null; end \$\$"
 $PSQL -c "drop database if exists $DB" -c "create database $DB"
 $PSQL -d $DB -v ON_ERROR_STOP=1 -f setup.sql >/dev/null 2>&1
-echo "Database $DB ready. Log in as Prince with PIN 1234 (the app will ask for a 6-digit PIN)."
+# Test admin with a fresh random PIN each time (no PIN is kept in the repo)
+PIN=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ' | awk '{printf "%06d", $1 % 1000000}')
+$PSQL -d $DB -v ON_ERROR_STOP=1 -c "select sakal.create_first_admin('Prince', '$PIN')" >/dev/null
+echo "Database $DB ready. Log in as Prince with PIN $PIN (test database only)."
